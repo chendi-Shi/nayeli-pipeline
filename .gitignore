@@ -11,8 +11,19 @@ clusters/
 logs/
 train/
 runtime/
+
+# v15 Core eval / reward path nodes (tracked exceptions)
+!eval/core50_intimate.jsonl
+!train/score_core.py
+!train/reward_narrow_rl.py
+!train/rubric_reward.py
+!train/data/
+!train/data/reward_contrast_v1.jsonl
+!train/__init__.py
 *.log
 .hf/
 __pycache__/
 *.pyc
 .env
+companion_agent/state/*.json
+!companion_agent/state/.gitkeep
