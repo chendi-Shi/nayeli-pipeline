@@ -20,6 +20,12 @@ runtime/
 !train/data/
 !train/data/reward_contrast_v1.jsonl
 !train/__init__.py
+!train/build_easyr1_nayeli_data.py
+!train/easyr1_nayeli_reward.py
+!train/run_easyr1_dapo_nayeli.sh
+!train/patch_easyr1_logger.py
+!train/patch_easyr1_ray_path.py
+!train/patch_easyr1_lora_sync.py
 *.log
 .hf/
 __pycache__/
