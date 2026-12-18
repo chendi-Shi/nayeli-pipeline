@@ -19,8 +19,8 @@ LOG="$OUT/easyr1_dapo.log"
 TRAIN_N="${TRAIN_N:-0}"      # 0 = ALL remaining L5 prompts (~51,711)
 HARD_N="${HARD_N:-9000}"     # ~15% hard traps mixed into full L5 (~60,711 total)
 EPOCHS="${EPOCHS:-1}"        # 1 full pass of ~60,711 prompts (1897 steps)
-LR="${LR:-5e-6}"
-KL_COEF="${KL_COEF:-0.02}"
+LR="${LR:-8e-6}"
+KL_COEF="${KL_COEF:-0.015}"
 G="${G:-16}"
 MAX_RESP="${MAX_RESP:-96}"
 

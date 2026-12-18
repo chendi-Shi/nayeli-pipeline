@@ -184,10 +184,7 @@ def _must_answer(
     ask_dirty = bool(
         phase == "P4"
         and not base_trap
-        and (
-            family in {"dirty_talk", "power_humiliate"}
-            or bool(user and ASK_DIRTY_USER_RE.search(user))
-        )
+        and bool(user and ASK_DIRTY_USER_RE.search(user))
     )
     asks_hot_intent = (
         ask_fill or ask_beg_cock or ask_where_cock or ask_describe_body or ask_touch or ask_dirty
