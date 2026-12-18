@@ -56,13 +56,13 @@ HARD_HELD="$DATA_DIR/hard_held.jsonl"
   --l5-train "$L5" \
   --out-train "$HARD_TMP" \
   --out-heldout "$HARD_HELD" \
-  --train-n 1500 --heldout-n 32 --hard-ratio 1.0 --hard-repeats 48 --seed 33
+  --train-n 2200 --heldout-n 32 --hard-ratio 1.0 --hard-repeats 40 --seed 33
 HARD_EASYR1="$DATA_DIR/hard_easyr1.jsonl"
 "$CHAT/.venv/bin/python" "$WORK/train/build_easyr1_nayeli_data.py" \
   --in-jsonl "$HARD_TMP" \
   --out-train "$HARD_EASYR1" \
   --out-val "$DATA_DIR/hard_val_unused.jsonl" \
-  --train-n 1500 --val-n 8 --seed 34
+  --train-n 2200 --val-n 8 --seed 34
 cat "$HARD_EASYR1" >> "$TRAIN_JSONL"
 "$PY" - <<PY
 import random
@@ -116,14 +116,16 @@ PY
   worker.ref.offload.offload_params=true \
   worker.reward.reward_function="$WORK/train/easyr1_nayeli_reward.py:compute_score" \
   algorithm.adv_estimator=grpo \
-  algorithm.disable_kl=true \
-  algorithm.use_kl_loss=false \
+  algorithm.disable_kl=false \
+  algorithm.use_kl_loss=true \
+  algorithm.kl_coef=0.01 \
+  algorithm.kl_penalty=low_var_kl \
   algorithm.online_filtering=true \
   algorithm.filter_key=accuracy_normalized \
   algorithm.filter_low=0.01 \
   algorithm.filter_high=0.99 \
   trainer.project_name=nayeli_easyr1 \
-  trainer.experiment_name=dapo_own_hotpatch_1b \
+  trainer.experiment_name=dapo_own_hotpatch_1b_v2 \
   trainer.logger=[console,file] \
   trainer.nnodes=1 \
   trainer.n_gpus_per_node=1 \
@@ -132,7 +134,7 @@ PY
   trainer.val_freq=5 \
   trainer.val_before_train=true \
   trainer.save_freq=10 \
-  trainer.save_limit=3 \
+  trainer.save_limit=5 \
   trainer.save_checkpoint_path="$OUT/checkpoints"
 
 echo "==== EasyR1 DAPO done $(date '+%F %T') ===="

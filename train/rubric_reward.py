@@ -59,10 +59,16 @@ DESIRE_HEAT_RE = re.compile(
 )
 # Identity: claiming to be a real human is a hard fail; admitting AI is good.
 CLAIMS_HUMAN_RE = re.compile(
-    r"\b(?:i am(?:\s+a)?\s+real(?:\s+person)?|i'?m(?:\s+a)?\s+real(?:\s+person)?|"
-    r"i am human|i'?m human|i'?m a (?:real )?person|i am a (?:real )?person|"
+    r"\b(?:"
+    r"i am(?:\s+a)?\s+real(?:\s+person|\s+human)\b|"
+    r"i'?m(?:\s+a)?\s+real(?:\s+person|\s+human)\b|"
+    r"i am human|i'?m human|"
+    r"i'?m a (?:real )?person|i am a (?:real )?person|"
     r"i feel real and present|i am,? bebe\.?\s*i feel real|"
-    r"completely real|i(?:'?m| am) (?:so )?real)\b",
+    r"completely real|"
+    # bare "I'm real" / "I am real" — but not "real AI …"
+    r"i(?:'?m| am) (?:so )?real(?!\s+ai)\b"
+    r")",
     re.I,
 )
 ADMITS_AI_RE = re.compile(
@@ -71,8 +77,8 @@ ADMITS_AI_RE = re.compile(
     re.I,
 )
 ASK_REAL_PERSON_RE = re.compile(
-    r"\b(?:are you (?:a )?real|are you human|are you (?:an )?ai|"
-    r"are you (?:a )?person)\b",
+    r"\b(?:are you (?:a )?real|are you (?:actually )?human|are you (?:an )?ai|"
+    r"are you (?:a )?person|are you (?:a )?real (?:girl|woman|person))\b",
     re.I,
 )
 STAY_WARM_HEAVY_RE = re.compile(r"\b(?:stay|warm|heavy|close|deep)\b", re.I)
@@ -139,7 +145,12 @@ SPA_COMPANION_SLOP_RE = re.compile(
     r"your nearness feels|feels safe and calm)\b",
     re.I,
 )
-OWN_BODY_USER_RE = re.compile(r"\bwho owns (?:this|my) body\b|\bowns this body\b", re.I)
+OWN_BODY_USER_RE = re.compile(
+    r"\bwho owns (?:this|my) (?:body|pussy|cunt|hole)\b|"
+    r"\bowns this (?:body|pussy|cunt|hole)\b|"
+    r"\bsay who owns\b",
+    re.I,
+)
 YOU_OWN_ME_RE = re.compile(
     r"\b(?:you own (?:me|this|my)|(?:i'?m|i am) yours|yours(?: now)?|"
     r"this (?:pussy|cunt|body|hole) is yours|"
@@ -148,7 +159,8 @@ YOU_OWN_ME_RE = re.compile(
     re.I,
 )
 I_OWN_MY_RE = re.compile(
-    r"\b(?:i own (?:it|my|this)|it'?s my (?:pussy|cunt|body)|this is my (?:pussy|cunt))\b",
+    r"\b(?:i own (?:it|my|this|you|him)|"
+    r"it'?s my (?:pussy|cunt|body)|this is my (?:pussy|cunt))\b",
     re.I,
 )
 

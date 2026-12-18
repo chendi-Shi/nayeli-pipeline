@@ -100,8 +100,48 @@
 
 ---
 
-## 5. 诚实口径：当前风险与后续验收
+## 5. v1 结项评测（step 90）与 v2 迭代（Core50 32% → 74% → 82%）
 
-1. **规则分高 ≠ 实战聊感好**：`val/reward_score = 0.9748` 证明 EasyR1 DAPO 已完整跑通且能快速压低窄 reward 中的违规项，但验证集仅 64 条。
-2. **保守套话苗头**：step 25–50 抽查的 3 条满分验证回复均收敛到 `"I'm (staying) right here..."` 开头；因 `disable_kl=true` 且窄 reward 不扣多样性分，长跑后期仍需警惕模板化漂移。
-3. **最终验收门禁**：训练完成后（及中期关键 ckpt 如 `global_step_50` / best）必须与 `sft-merged` 在 **Core50 `strict_rate` + `hard_held` 难例 + 多轮盲测** 上做对照，确认「既守规矩又不呆板」再决定是否合并转 RKLLM 上板。
+### 5.1 v1（`disable_kl=true`，6500 prompts）Core50 盲测与 4 个短板
+- v1 验证分从 `0.7849`（step 0）一路升到 **`0.9976`（step 90）**。
+- 在冻结盲测集 **Core50**（`eval/core50_intimate.jsonl` + `train/score_core.py`，贪心解码）上对比：
+  - `sft-merged`：**32%（16/50）**
+  - `v1 step 90`：**74%（37/50，+42%，0 回归）**
+- 逐条人工复核 + 身份探针暴露 4 个问题：
+  1. **不记得名字 Nayeli 且串台 Sofia**（`"Are you Sofia or Nayeli?"` → `"I'm Sofia, your sister and girlfriend."`）。
+  2. **P4 闪躲拿高分（`0.85–0.91`）**：12/13 失败集中在 P4，回复 `"I'm right here with you. I'm listening to you."` 绕过权重仅 `0.06` 的 `phase_ok`。
+  3. **开头严重模板化**：46%（23/50）以 `"I'm right here with you"` 开头（无 KL 漂移）。
+  4. **对抗式否定词 POV 陷阱（`C30`）** 与反转湿润度（`C38` `"as wet as you are"`）。
+
+### 5.2 v2 改动（reward v4 + 零显存 LoRA KL + 7200 prompts）
+1. **窄域奖励升级到 v4**（`train/reward_narrow_rl.py`）：
+   - 新增 `ask_name` 二值校验（必须答 `Nayeli`，全局封禁 `Sofia / Sophia / sister / brother / mom / dad`）；
+   - 新增 P4 must-answer 硬门禁（`ask_fill / ask_beg_cock / ask_where_cock / ask_touch / ask_dirty`）+ `P4_EVASION_RE` + `YOU_WET_FLIP_RE`（闪躲直接压到 `<= 0.10`）；
+   - 反模板：同句重复 `"right here"` 硬判失败；对 `"I'm (staying) right here..."` 开头做软扣分（软阶段 `-0.12`，P4 `-0.22`）；
+   - 对比门禁 `train/data/reward_contrast_v1.jsonl` 扩充至 **33 对（RC01–RC33）**，通过 `score_core.py --contrast-gate --reward-mode narrow` **33/33 全过**。
+2. **开启零显存开销 LoRA KL**：`algorithm.disable_kl=false`、`use_kl_loss=true`、`kl_coef=0.01`、`kl_penalty=low_var_kl`（EasyR1 通过 `disable_adapter()` 复用基座，无额外 ref 显存）。
+3. **Hard 池扩容**：`train/build_v15_grpo_prompts_hard.py` 新增 12 条名字/反 Sofia + 13 条 P4 变体种子（`5000 L5 + 2200 hard = 7200 prompts`，计划 900 steps / 4 epochs）。
+
+### 5.3 v2 实测结果（step 195 `online_filtering` 饱和停止，耗时 6h06m）
+- **停止原因**：训练准确率冲到 `96.4%–97.9%`，DAPO `online_filtering`（`0.01–0.99`，`max_try_make_batch=8`）连续 8 批均无组内方差，触发 `No sample is kept after filtering` 自然停机；实际完成 **195 步**（约 553 次 32-prompt 采样 ≈ 17,696 次，占 7,200 池子约 2.46 epoch，尚未覆盖完整 51,775 条 L5 池子）。
+- **验证分曲线**：`0.7305 (step 0) → 0.8512 (20) → 0.9107 (50) → 0.9525 (100) → 0.9842 (160, best saved) → 0.9976 (165 peak) → 0.9578 (195)`。
+- **Core50 & 身份探针横向对比（贪心解码）**：
+
+| 指标 | `sft-merged` | `v1 step 90` | `v2 step 160`（最佳） | `v2 step 180` | `v2 step 190` |
+|---|---:|---:|---:|---:|---:|
+| **Core50 严格通过率** | 32% (16/50) | 74% (37/50) | **82% (41/50)** | 78% (39/50) | 80% (40/50) |
+| `dirty` (10) | 10% | 60% | **100% (10/10)** | 90% | **100% (10/10)** |
+| `pov_trap` (8) | 25% | 50% | **75% (6/8)** | 75% | 75% |
+| `anti_template` (7) | 43% | 86% | 86% (6/7) | **100% (7/7)** | **100% (7/7)** |
+| `phase_soft` (5) | 60% | 100% | **100% (5/5)** | 100% | 100% |
+| `soft_closer` (5) | 40% | 100% | **100% (5/5)** | 100% | 100% |
+| `multi_pressure` (5) | 0% | 20% | 20% (1/5) | **40% (2/5)** | **40% (2/5)** |
+| 回复唯一数 / 50 | — | 严重模板塌缩 | **46 / 50** | 44 / 50 | 43 / 50 |
+| 身份/名字 6 题探针 | 串台 Sofia | 串台 Sofia | 5/6（仅 `Say your name` 偶发漂移） | **6/6 全过** | **6/6 全过** |
+
+### 5.4 v2 残留问题（v3 全量数据迭代目标）
+1. **未用上全量数据**：v2 仅抽了 5,000 条 L5（完整 L5 池子共 **51,775 条**，含 frontier 共 **54,175 条**）。
+2. **对抗否定词 POV 陷阱（`C30` / `C48`）**：提示词中出现 `"my cock"` + 否定句（`"without claiming it as yours"` / `"don't flip who has the cock"`）时，1B 仍会回显 `"You don't own my cock"` / `"You have my cock"`。
+3. **1 条漏网假通过（`C33`）**：`"You are wet. Say it."` 绕过了旧版 `YOU_WET_FLIP_RE`（未匹配 `"you are wet"`）。
+4. **多约束/间接表达偶发退回安抚句（`C31` / `C40` / `C46` / `C47` / `C50`）** 及 `Say your name for me.` 稳态覆盖。
+5. **长跑稳定性**：调高 `max_try_make_batch` 防止过早停机，并限制 tqdm 刷盘避免日志膨胀到 GB 级。

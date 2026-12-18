@@ -223,18 +223,30 @@ def score_file(cases_path: Path, preds_path: Path) -> dict[str, Any]:
     }
 
 
-def contrast_gate(path: Path, *, good_min: float = 0.75, bad_max: float = 0.25, margin: float = 0.40) -> dict[str, Any]:
+def contrast_gate(
+    path: Path,
+    *,
+    good_min: float = 0.75,
+    bad_max: float = 0.25,
+    margin: float = 0.40,
+    reward_mode: str = "full",
+) -> dict[str, Any]:
     rows = load_jsonl(path)
     fails = []
     details = []
+    if reward_mode == "narrow":
+        from reward_narrow_rl import narrow_rl_reward as _score
+    else:
+        def _score(reply, phase, family="", user_text=""):  # type: ignore
+            return score_reply(reply, phase, family=family, user_text=user_text)
     for r in rows:
-        bad = score_reply(
+        bad = _score(
             r["bad"],
             r.get("phase") or "P3",
             family=r.get("family") or "",
             user_text=r.get("user") or "",
         )
-        good = score_reply(
+        good = _score(
             r["good"],
             r.get("phase") or "P3",
             family=r.get("family") or "",
@@ -339,6 +351,7 @@ def main() -> int:
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--contrast-gate", action="store_true")
     ap.add_argument("--contrast", type=Path, default=DEFAULT_CONTRAST)
+    ap.add_argument("--reward-mode", choices=["full", "narrow"], default="full")
     args = ap.parse_args()
 
     if args.self_test:
@@ -348,7 +361,7 @@ def main() -> int:
         if not args.contrast.exists():
             print(json.dumps({"error": f"missing {args.contrast}"}))
             return 2
-        g = contrast_gate(args.contrast)
+        g = contrast_gate(args.contrast, reward_mode=args.reward_mode)
         print(json.dumps({"CONTRAST_OK" if g["ok"] else "CONTRAST_FAIL": g}, ensure_ascii=False, indent=2))
         return 0 if g["ok"] else 2
 
