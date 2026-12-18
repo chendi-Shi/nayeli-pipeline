@@ -59,11 +59,15 @@ def main() -> None:
     rng = random.Random(args.seed)
     rng.shuffle(rows)
     val = rows[: args.val_n]
-    train = rows[args.val_n : args.val_n + args.train_n]
-    if len(train) < args.train_n:
-        # wrap if source shorter
-        while len(train) < args.train_n and rows:
-            train.append(rng.choice(rows))
+    rest = rows[args.val_n :]
+    if args.train_n <= 0:
+        train = rest
+    else:
+        train = rest[: args.train_n]
+        if len(train) < args.train_n:
+            # wrap if source shorter
+            while len(train) < args.train_n and rows:
+                train.append(rng.choice(rows))
 
     args.out_train.parent.mkdir(parents=True, exist_ok=True)
     with args.out_train.open("w", encoding="utf-8") as f:

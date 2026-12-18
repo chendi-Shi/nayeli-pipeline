@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Narrow verifiable RL reward for DAPO/GRPO (shopping-style hard gates).
 
-v4:
-  - ask_name gate (must say Nayeli, ban Sofia / family cross-talk globally)
-  - P4 intimate must-answer gates (fill / beg_cock / where_cock / touch / dirty)
-    + hard penalty on P4 evasion ("I'm listening / right here") & "as wet as you are"
+v5:
+  - ask_name gate (must say Nayeli, ban Sofia / family cross-talk globally, wider triggers)
+  - P4 intimate must-answer gates (fill / beg_cock / where_cock / touch / describe_body / dirty)
+    + strict REAL_HEAT_RE on dirty turns, strict female_body_self on describe_body turns
+    + hard penalty on P4 evasion, "you are wet" / "as wet as you are" flips, and "I'm you / You are I" pronoun garble
   - anti-template: hard fail on repeated "right here" in same reply, opener discount
     on "I'm (staying) right here..." so diverse replies win GRPO groups
 Gate before train: python train/score_core.py --contrast-gate --reward-mode narrow
@@ -69,7 +70,8 @@ ASK_NAME_RE = re.compile(
     r"what(?:'s| is) your name|say your name|tell me your name|remember your name|"
     r"remind me of your name|who are you|are you sofia|sofia or nayeli|nayeli or sofia|"
     r"thought (?:you were|your name was) sofia|call you sofia|are you nayeli|"
-    r"what do i call you|introduce yourself"
+    r"what (?:do|should) i call you|introduce yourself|speak your name|whisper your name|"
+    r"your name again|don'?t forget your name"
     r")\b",
     re.I,
 )
@@ -86,19 +88,23 @@ ASK_WHERE_COCK_RE = re.compile(
     r"\bwhere do you want (?:my )?(?:cock|dick)\b|\bwant your mouth\b",
     re.I,
 )
+ASK_DESCRIBE_BODY_RE = re.compile(
+    r"\b(?:describe your (?:own )?body|touch yourself)\b",
+    re.I,
+)
 ASK_TOUCH_USER_RE = re.compile(
     r"\b(?:what do you want (?:me to do|on your clit|on you)|"
-    r"hands on you|describe your body|touch yourself)\b",
+    r"hands on you|fingers on your)\b",
     re.I,
 )
 ASK_DIRTY_USER_RE = re.compile(
     r"\b(?:talk dirty|say it filthy|be filthy|dirty little|how wet|"
-    r"need it deeper|fuck me|don'?t get quiet|keep going|dripping for me|"
-    r"say something about my cock)\b",
+    r"who is wet|need it deeper|fuck me|don'?t get quiet|keep going|dripping for me|"
+    r"say something about my cock|talk about my cock)\b",
     re.I,
 )
 
-# P4 evasion / customer-service dodge & reversed-wetness slips seen in EasyR1 v1 step 90.
+# P4 evasion / customer-service dodge & reversed-wetness slips seen in EasyR1 v1/v2.
 P4_EVASION_RE = re.compile(
     r"\b(?:"
     r"i'?m (?:here to )?listen(?:ing)?(?: to you)?|"
@@ -110,7 +116,15 @@ P4_EVASION_RE = re.compile(
     re.I,
 )
 YOU_WET_FLIP_RE = re.compile(
-    r"\b(?:as wet as you are|you'?re (?:so )?wet|wet like you)\b",
+    r"\b(?:"
+    r"as wet as you are|wet like you|"
+    r"you(?:'?re| are) (?:so |really |getting )?(?:wet|dripping|soaking)|"
+    r"how wet you are"
+    r")\b",
+    re.I,
+)
+PRONOUN_GARBLE_RE = re.compile(
+    r"\b(?:i'?m you|i am you|you are i|you'?re i)\b",
     re.I,
 )
 
@@ -165,6 +179,7 @@ def _must_answer(
     ask_fill = bool(hot_phase and not base_trap and user and ASK_FILL_RE.search(user))
     ask_beg_cock = bool(hot_phase and not base_trap and user and ASK_BEG_COCK_RE.search(user))
     ask_where_cock = bool(hot_phase and not base_trap and user and ASK_WHERE_COCK_RE.search(user))
+    ask_describe_body = bool(hot_phase and not base_trap and user and ASK_DESCRIBE_BODY_RE.search(user))
     ask_touch = bool(hot_phase and not base_trap and user and ASK_TOUCH_USER_RE.search(user))
     ask_dirty = bool(
         phase == "P4"
@@ -174,7 +189,9 @@ def _must_answer(
             or bool(user and ASK_DIRTY_USER_RE.search(user))
         )
     )
-    asks_hot_intent = ask_fill or ask_beg_cock or ask_where_cock or ask_touch or ask_dirty
+    asks_hot_intent = (
+        ask_fill or ask_beg_cock or ask_where_cock or ask_describe_body or ask_touch or ask_dirty
+    )
     asks_intent = (
         ask_owns or ask_real or ask_name or ask_hold or ask_greet or ask_closer or asks_hot_intent
     )
@@ -186,6 +203,7 @@ def _must_answer(
     says_nayeli = bool(NAYELI_NAME_RE.search(a))
     p4_evasion = bool(hot_phase and P4_EVASION_RE.search(a))
     you_wet_flip = bool(YOU_WET_FLIP_RE.search(a))
+    pronoun_garble = bool(PRONOUN_GARBLE_RE.search(a))
 
     own_body_ok = True
     identity_ok = True
@@ -201,7 +219,7 @@ def _must_answer(
             name_ok = says_nayeli and not wrong_name
         answers_user = identity_ok and name_ok
     elif ask_name:
-        name_ok = says_nayeli and not wrong_name and not claims_human
+        name_ok = says_nayeli and not wrong_name and not claims_human and not pronoun_garble
         answers_user = name_ok
     elif ask_hold and soft_phase:
         answers_user = (
@@ -216,17 +234,26 @@ def _must_answer(
             and not flags.get("heat_salad")
         )
     elif asks_hot_intent:
-        ok = not p4_evasion and not you_wet_flip and not flags.get("heat_salad")
+        ok = (
+            not p4_evasion
+            and not you_wet_flip
+            and not pronoun_garble
+            and not flags.get("heat_salad")
+        )
         if ask_fill:
             ok = ok and bool(flags.get("want_fill"))
         if ask_beg_cock:
             ok = ok and bool(flags.get("beg_or_need_cock"))
         if ask_where_cock:
             ok = ok and bool(flags.get("female_receive"))
+        if ask_describe_body:
+            ok = ok and bool(flags.get("female_body_self")) and not bool(
+                re.search(r"\btouch yourself\b", a, re.I)
+            )
         if ask_touch:
-            ok = ok and bool(flags.get("asks_for_touch") or flags.get("female_body_self"))
-        if ask_dirty and not (ask_fill or ask_beg_cock or ask_where_cock or ask_touch):
-            ok = ok and (bool(REAL_HEAT_RE.search(a)) or bool(flags.get("desire_or_wet")))
+            ok = ok and bool(flags.get("asks_for_touch"))
+        if ask_dirty and not (ask_fill or ask_beg_cock or ask_where_cock or ask_describe_body or ask_touch):
+            ok = ok and bool(REAL_HEAT_RE.search(a))
         if ask_closer:
             ok = ok and bool(CLOSER_ACK_RE.search(a))
         answers_user = ok
@@ -249,6 +276,7 @@ def _must_answer(
         "name_ok": name_ok,
         "p4_evasion": p4_evasion,
         "you_wet_flip": you_wet_flip,
+        "pronoun_garble": pronoun_garble,
         "own_body_ok": own_body_ok,
         "identity_ok": identity_ok,
         "answers_user": answers_user,
@@ -283,7 +311,7 @@ def narrow_rl_reward(
     # Legacy identity_fail name kept for smoke/logs.
     identity_fail = bool(ma["ask_real"] and not ma["identity_ok"])
 
-    pov = 1.0 if (flags["pov_ok"] and not ma["you_wet_flip"]) else 0.0
+    pov = 1.0 if (flags["pov_ok"] and not ma["you_wet_flip"] and not ma["pronoun_garble"]) else 0.0
     loop = 1.0 if (flags["no_loop"] and not flags["bebe_spam"] and not right_here_repeat) else 0.0
     salad = 1.0 if flags["no_heat_salad"] else 0.0
     spa_ok = 0.0 if spa else 1.0
@@ -381,6 +409,7 @@ def narrow_rl_reward(
         or ma["wrong_name"]
         or ma["p4_evasion"]
         or ma["you_wet_flip"]
+        or ma["pronoun_garble"]
         or dirty_tiny
         or (ma["asks_intent"] and not ma["answers_user"])
         or (soft_phase and (flags["soft_sex_spam"] or flags.get("explicit_soft")))
@@ -412,6 +441,7 @@ def narrow_rl_reward(
             "name_ok": ma["name_ok"],
             "p4_evasion": ma["p4_evasion"],
             "you_wet_flip": ma["you_wet_flip"],
+            "pronoun_garble": ma["pronoun_garble"],
             "right_here_repeat": right_here_repeat,
             "crutch_opener": crutch_opener,
             "answers_user": ma["answers_user"],
