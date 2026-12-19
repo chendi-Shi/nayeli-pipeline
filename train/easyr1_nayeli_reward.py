@@ -20,7 +20,7 @@ from reward_narrow_rl import narrow_rl_reward  # noqa: E402
 def _meta(ground_truth: str) -> dict[str, str]:
     raw = (ground_truth or "").strip()
     if not raw:
-        return {"phase": "P3", "family": "", "user": ""}
+        return {"phase": "P3", "family": "", "user": "", "user_name": ""}
     try:
         obj = json.loads(raw)
         if isinstance(obj, dict):
@@ -28,10 +28,11 @@ def _meta(ground_truth: str) -> dict[str, str]:
                 "phase": str(obj.get("phase") or "P3"),
                 "family": str(obj.get("family") or ""),
                 "user": str(obj.get("user") or ""),
+                "user_name": str(obj.get("user_name") or ""),
             }
     except Exception:
         pass
-    return {"phase": "P3", "family": "", "user": raw}
+    return {"phase": "P3", "family": "", "user": raw, "user_name": ""}
 
 
 def compute_score(reward_inputs: list[dict[str, Any]]) -> list[dict[str, float]]:
@@ -43,6 +44,7 @@ def compute_score(reward_inputs: list[dict[str, Any]]) -> list[dict[str, float]]
             meta["phase"],
             family=meta["family"],
             user_text=meta["user"],
+            user_name=meta["user_name"],
         )
         r = float(out["reward"])
         scores.append(
